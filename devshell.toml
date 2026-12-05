@@ -1,0 +1,88 @@
+# https://numtide.github.io/devshell
+[[commands]]
+package = "hello"
+
+[[commands]]
+name = "day"
+category = "aoc"
+help = "Run a day's solution: day <n>, then paste the puzzle input"
+command = 'cargo run -q -p aoc -- "$@"'
+
+[[commands]]
+name = "new-day"
+category = "aoc"
+help = "Scaffold the next day's crate, docs, and CLI entry"
+command = '''
+set -euo pipefail
+cd "$PRJ_ROOT"
+
+# The next day is one past the highest existing day_<n> crate.
+last=0
+for dir in day_*/; do
+  n="${dir#day_}"
+  n="${n%/}"
+  if [[ "$n" =~ ^[0-9]+$ ]] && (( n > last )); then
+    last="$n"
+  fi
+done
+next=$(( last + 1 ))
+crate="day_$next"
+
+# cargo keeps the workspace members and dependency tables in order for us.
+cargo new --quiet --lib --vcs none "$crate"
+cargo add --quiet --package "$crate" --path common
+cargo add --quiet --package aoc --path "$crate"
+
+cat > "$crate/src/lib.rs" <<EOF
+use common::Input;
+
+pub fn solve(input: &Input) -> String {
+  let _ = input;
+  todo!("solve day $next")
+}
+EOF
+
+cat > "$crate/README.md" <<EOF
+# Day $next
+
+## Puzzle
+
+_What is being asked?_
+
+## Approach
+
+_How did I think about it, and why this solution?_
+
+## Notes
+
+_Dead ends, surprises, things to remember._
+EOF
+
+# Register the day in the CLI, right after the previous day's match arm.
+main="aoc/src/main.rs"
+arm="    $last => day_$last::solve,"
+if grep -qxF "$arm" "$main"; then
+  sed -i "s|^$arm\$|&\n    $next => day_$next::solve,|" "$main"
+else
+  echo "warning: add '$next => day_$next::solve,' to the match in $main" >&2
+fi
+
+echo "Created $crate. Run it with 'day $next'; write it up in $crate/README.md."
+'''
+
+[[commands]]
+name = "docs"
+category = "aoc"
+help = "Read a day's write-up: docs <n>"
+command = '''
+day="${1:?usage: docs <day number>}"
+file="$PRJ_ROOT/day_$day/README.md"
+if [[ ! -f "$file" ]]; then
+  echo "no docs for day $day (expected $file)" >&2
+  exit 1
+fi
+exec glow "$file"
+'''
+
+[devshell]
+packages = ["glow"]
